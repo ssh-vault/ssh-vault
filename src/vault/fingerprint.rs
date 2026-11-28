@@ -1,6 +1,6 @@
 use crate::tools;
 use anyhow::{Context, Result};
-use rsa::{RsaPublicKey, pkcs8::EncodePublicKey};
+use rsa::{PublicKey as RsaPublicKey, pkcs8::EncodePublicKey};
 use ssh_key::{HashAlg, PublicKey};
 use std::{fmt, fs, path::Path};
 

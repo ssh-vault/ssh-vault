@@ -3,7 +3,7 @@ use crate::vault::{
 };
 use anyhow::{Context, Result};
 use base64ct::{Base64, Encoding};
-use rsa::{Oaep, RsaPrivateKey, RsaPublicKey, sha2::Sha256};
+use rsa::{PrivateKey as RsaPrivateKey, PublicKey as RsaPublicKey, sha2::Sha256};
 use secrecy::{ExposeSecret, SecretSlice};
 use ssh_key::{PrivateKey, PublicKey, private::KeypairData, public::KeyData};
 use zeroize::Zeroize;
@@ -67,11 +67,9 @@ impl Vault for RsaVault {
         // zeroize data
         data.zeroize();
 
-        let encrypted_password = self.public_key.encrypt(
-            &mut rand::rng(),
-            Oaep::<Sha256>::new(),
-            password.expose_secret(),
-        )?;
+        let encrypted_password = self
+            .public_key
+            .oaep_encrypt::<Sha256>(password.expose_secret())?;
 
         // create vault payload
         let payload = format!(
@@ -98,8 +96,8 @@ impl Vault for RsaVault {
 
         match &self.private_key {
             Some(private_key) => {
-                let password: SecretSlice<u8> =
-                    SecretSlice::new(private_key.decrypt(Oaep::<Sha256>::new(), password)?.into());
+                let password =
+                    SecretSlice::new(private_key.oaep_decrypt::<Sha256>(password)?.into());
 
                 let crypto = Aes256Crypto::new(password);
 

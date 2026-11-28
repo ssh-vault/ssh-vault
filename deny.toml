@@ -21,18 +21,6 @@ targets = [
 db-path = "~/.cargo/advisory-dbs"
 # The url(s) of the advisory databases to use
 db-urls = ["https://github.com/rustsec/advisory-db"]
-# A list of advisory IDs to ignore. Note that ignored advisories will still
-# output a note when they are encountered.
-ignore = [
-    # RUSTSEC-2023-0071: Marvin Attack on RSA
-    # This is a known timing side-channel vulnerability in RSA decryption.
-    # We acknowledge this risk. The vulnerability requires:
-    # 1. Network-observable timing attacks
-    # 2. Many decryption attempts to recover the key
-    # For ssh-vault's use case (local decryption, single attempt), the risk is acceptable.
-    # We're tracking upstream fix: https://github.com/RustCrypto/RSA/issues/19
-    { id = "RUSTSEC-2023-0071", reason = "Timing attack requires network observation and many attempts. Acceptable risk for local single-attempt decryption." },
-]
 
 [licenses]
 # List of explicitly allowed licenses

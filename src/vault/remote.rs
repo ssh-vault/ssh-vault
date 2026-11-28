@@ -1,7 +1,7 @@
 use crate::{cache, config, tools, vault::fingerprint};
 use anyhow::{Result, anyhow};
 use reqwest::header::HeaderMap;
-use rsa::RsaPublicKey;
+use rsa::PublicKey as RsaPublicKey;
 use ssh_key::{HashAlg, PublicKey};
 use std::collections::HashMap;
 use url::Url;

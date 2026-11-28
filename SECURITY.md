@@ -59,36 +59,12 @@ We regularly audit dependencies for known vulnerabilities:
 - `cargo-audit` for vulnerability scanning
 - `cargo-deny` for license and security policy enforcement
 
-## Known Issues
+## Resolved Dependency Advisories
 
-### RUSTSEC-2023-0071: Marvin Attack on RSA (Acknowledged)
+### RUSTSEC-2023-0071 (Marvin Attack on RSA)
 
-**Status**: Known and accepted risk
-
-**Description**: The `rsa` crate (v0.9.8) has a timing side-channel vulnerability that could potentially allow key recovery through timing information observable over the network.
-
-**Impact Assessment**:
-- **Severity**: Medium (for ssh-vault's use case)
-- **Attack Requirements**:
-  - Network-observable timing measurements
-  - Many decryption attempts (hundreds to thousands)
-  - Sophisticated timing analysis equipment
-- **ssh-vault's Risk Profile**: Low
-  - Primarily used for local decryption (not network-exposed)
-  - Single decryption attempt per vault
-  - No continuous decryption service
-
-**Mitigation Status**:
-- Tracking upstream fix: https://github.com/RustCrypto/RSA/issues/19
-- RustCrypto team is working on constant-time implementation
-- Will upgrade when patched version is available
-
-**Workaround**: 
-- Use Ed25519 keys instead of RSA (recommended)
-- Avoid using RSA vaults in network-exposed services
-- Local use on non-compromised systems is safe
-
-**Reference**: [Marvin Attack Research](https://people.redhat.com/~hkario/marvin/)
+The current source requires `rsa` 0.10.0 or later in the 0.10 series. RustSec lists
+0.10.0 as the first release that fixes the timing side channel. [RustSec advisory](https://rustsec.org/advisories/RUSTSEC-2023-0071)
 
 ## Security Best Practices
 
