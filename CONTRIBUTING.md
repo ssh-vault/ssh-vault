@@ -71,6 +71,7 @@ The original poster or the maintainer's of **ssh-vault** may close an issue at a
 ## Pull Request Process
 
 - Make sure the destination branch is **develop**, We are using git-flow.
+- Maintainers can find the release procedure and recovery steps in [RELEASING.md](RELEASING.md).
 
 
 [so]: http://stackoverflow.com/questions/tagged/ssh-vault

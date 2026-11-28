@@ -3,16 +3,13 @@ name: Security Audit
 
 on:
   schedule:
-    # Run daily at 00:00 UTC
     - cron: '0 0 * * *'
-  pull_request:
-    paths:
-      - '**/Cargo.toml'
-      - '**/Cargo.lock'
-  push:
-    branches:
-      - main
-      - develop
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      rust:
+        type: string
+        default: stable
 
 permissions:
   contents: read
@@ -20,14 +17,14 @@ permissions:
 jobs:
   security_audit:
     name: Security Audit
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      RUSTUP_TOOLCHAIN: ${{ inputs.rust || 'stable' }}
     steps:
-      - uses: actions/checkout@v7
-
-      - name: Install cargo-audit
-        run: cargo install cargo-audit --locked
-
-      - name: Run cargo audit
-        # Keep the current RSA exception aligned with deny.toml until upstream
-        # publishes a fix for RUSTSEC-2023-0071.
-        run: cargo audit --ignore RUSTSEC-2023-0071
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - run: cargo install cargo-audit --version 0.23.0 --locked
+      - run: cargo audit

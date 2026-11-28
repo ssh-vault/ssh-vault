@@ -4,58 +4,48 @@ name: Test & Build
 on:
   push:
     branches:
-      - '*'
+      - '**'
+  pull_request:
+    branches: [main, develop]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   test:
     uses: ./.github/workflows/test.yml
 
   coverage:
+    if: github.event_name != 'pull_request'
     uses: ./.github/workflows/coverage.yml
-    secrets: inherit
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  audit:
+    uses: ./.github/workflows/security-audit.yml
 
   build:
-    name: Build
-    runs-on: ${{ matrix.os }}
-    needs: test
+    uses: ./.github/workflows/release-build.yml
 
-    strategy:
-      matrix:
-        include:
-          - build: linux
-            os: ubuntu-latest
-            target: x86_64-unknown-linux-musl
-
-          - build: macos
-            os: macos-latest
-            target: x86_64-apple-darwin
-
-          - build: windows
-            os: windows-latest
-            target: x86_64-pc-windows-msvc
-
+  crate:
+    name: Verify crates.io package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Branch name
-        run: echo "${GITHUB_REF##*/}"
-
-      - name: Get the release version from the tag
-        run: echo "VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          targets: ${{ matrix.target }}
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - run: cargo +stable publish --dry-run --locked
 
-      - run: sudo apt -y install musl-dev musl-tools
-        if: matrix.build == 'linux'
-
-      - name: Build
-        run: |
-          cargo build --release --locked --target ${{ matrix.target }}
+  ci-ok:
+    name: CI OK
+    if: always()
+    needs: [test, audit, build, crate]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check every required result
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: jq -e 'length == 4 and all(.[]; .result == "success")' <<< "$RESULTS"

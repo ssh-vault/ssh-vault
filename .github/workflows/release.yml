@@ -1,0 +1,213 @@
+---
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact main commit to release
+        type: string
+        required: true
+      publish:
+        description: Publish the release and distribute it
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.publish && 'publish' || 'check' }}
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    name: Verify the release commit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version: ${{ steps.guard.outputs.version }}
+      rust: ${{ steps.guard.outputs.rust }}
+    steps:
+      - name: Require the canonical repository and expected main commit
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          test "$GITHUB_REPOSITORY" = ssh-vault/ssh-vault
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_SHA" = "$EXPECTED_SHA"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          PUBLISH: ${{ inputs.publish }}
+        run: bash .github/scripts/release-guard.sh
+
+  audit:
+    needs: guard
+    uses: ./.github/workflows/security-audit.yml
+    with:
+      rust: ${{ needs.guard.outputs.rust }}
+
+  build:
+    needs: guard
+    uses: ./.github/workflows/release-build.yml
+    with:
+      rust: ${{ needs.guard.outputs.rust }}
+      upload: true
+
+  crate:
+    needs: guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      RUSTUP_TOOLCHAIN: ${{ needs.guard.outputs.rust }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - run: cargo package --locked
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: files-crate
+          path: target/package/ssh-vault-${{ needs.guard.outputs.version }}.crate
+          overwrite: true
+          if-no-files-found: error
+
+  verify:
+    name: Verify and assemble release files
+    needs: [guard, audit, build, crate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: files-*
+          path: incoming
+      - env:
+          VERSION: ${{ needs.guard.outputs.version }}
+        run: bash .github/scripts/release-assets.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: verified-release
+          path: dist/*
+          overwrite: true
+          if-no-files-found: error
+
+  attest:
+    name: Attest build provenance
+    if: inputs.publish
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: verified-release
+          path: dist
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: dist/*
+
+  github-release:
+    name: Publish and verify the GitHub Release
+    if: inputs.publish
+    needs: [guard, attest]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.guard.outputs.version }}
+      RUSTUP_TOOLCHAIN: ${{ needs.guard.outputs.rust }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: verified-release
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ENABLED: ${{ vars.RELEASE_ENABLED }}
+        run: bash .github/scripts/github-release.sh
+
+  crates-io:
+    name: Publish to crates.io
+    needs: [guard, github-release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.guard.outputs.version }}
+      RUSTUP_TOOLCHAIN: ${{ needs.guard.outputs.rust }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - id: crate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/crates-io.sh prepare
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1
+        if: steps.crate.outputs.publish == 'true'
+        id: auth
+      - if: steps.crate.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: bash .github/scripts/crates-io.sh publish
+
+  packagecloud:
+    name: Publish to PackageCloud
+    needs: [guard, github-release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          VERSION: ${{ needs.guard.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          PACKAGECLOUD_TOKEN: ${{ secrets.PACKAGECLOUD_TOKEN }}
+        run: bash .github/scripts/packagecloud.sh
+
+  homebrew:
+    name: Open the Homebrew formula update
+    needs: [guard, github-release]
+    runs-on: macos-latest
+    timeout-minutes: 20
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          VERSION: ${{ needs.guard.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          HOMEBREW_GITHUB_API_TOKEN: ${{ secrets.COMMITTER_TOKEN }}
+        run: bash .github/scripts/homebrew.sh publish

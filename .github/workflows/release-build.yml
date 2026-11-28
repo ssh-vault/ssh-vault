@@ -1,0 +1,97 @@
+---
+name: Build release files
+
+on:
+  workflow_call:
+    inputs:
+      rust:
+        type: string
+        default: stable
+      upload:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and package (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: ${{ inputs.rust }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+            deb_arch: amd64
+            rpm_arch: x86_64
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            deb_arch: arm64
+            rpm_arch: aarch64
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+          - os: windows-2025
+            target: x86_64-pc-windows-msvc
+            extension: .exe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the toolchain
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$TARGET"
+
+      - name: Install Linux build tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools rpm
+          cargo install --locked cargo-deb --version 3.8.0
+          cargo install --locked cargo-generate-rpm --version 0.21.0
+
+      - name: Build and smoke-test the archive
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          EXTENSION: ${{ matrix.extension }}
+        run: |
+          set -euo pipefail
+          version=$(cargo metadata --locked --no-deps --format-version 1 | jq -er '.packages[] | select(.name == "ssh-vault").version')
+          cargo build --release --locked --target "$TARGET"
+          binary="ssh-vault${EXTENSION}"
+          executable="target/${TARGET}/release/${binary}"
+          test "$("$executable" --version | tr -d '\r')" = "ssh-vault ${version}"
+          directory="ssh-vault-${version}-${TARGET}"
+          mkdir -p dist "$directory"
+          cp "$executable" "$directory/"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            7z a "dist/${directory}.zip" "$directory"
+          else
+            tar -czf "dist/${directory}.tar.gz" "$directory"
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Build and verify native Linux packages
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          DEB_ARCH: ${{ matrix.deb_arch }}
+          RPM_ARCH: ${{ matrix.rpm_arch }}
+        run: bash .github/scripts/linux-packages.sh
+
+      - name: Upload build outputs
+        if: inputs.upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: files-${{ matrix.target }}
+          path: dist/*
+          overwrite: true
+          if-no-files-found: error
