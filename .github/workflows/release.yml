@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       expected_sha:
-        description: Exact main commit to release
+        description: Exact develop commit to release
         type: string
         required: true
       publish:
@@ -32,16 +32,17 @@ jobs:
       version: ${{ steps.guard.outputs.version }}
       rust: ${{ steps.guard.outputs.rust }}
     steps:
-      - name: Require the canonical repository and expected main commit
+      - name: Require the canonical repository and expected develop commit
         env:
           EXPECTED_SHA: ${{ inputs.expected_sha }}
         run: |
           test "$GITHUB_REPOSITORY" = ssh-vault/ssh-vault
-          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_REF" = refs/heads/develop
           test "$GITHUB_SHA" = "$EXPECTED_SHA"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
       - id: guard
         env:

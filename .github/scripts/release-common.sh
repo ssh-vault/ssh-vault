@@ -9,6 +9,11 @@ stable_version() {
   [[ "$1" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
 }
 
+require_main_ancestor() {
+  git merge-base --is-ancestor refs/remotes/origin/main "$GITHUB_SHA" ||
+    fail 'The release commit must contain main so it can be fast-forwarded'
+}
+
 highest_tag() {
   local refs
   refs=$(git ls-remote --refs --tags "https://github.com/${GITHUB_REPOSITORY}.git") || return

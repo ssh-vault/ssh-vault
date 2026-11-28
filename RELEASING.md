@@ -1,45 +1,45 @@
 # Releasing ssh-vault
 
-A release comes from the exact commit that passed Test & Build on reviewed `main`.
-GitHub creates the `X.Y.Z` tag when it publishes the complete release. The
-immutable release attestation binds the tag, commit, and assets. Build provenance
-also identifies the workflow that built the files. New tags are GitHub-created
-lightweight tags. Required commit signatures provide the source review trail.
+A release comes from the exact commit that passed `CI OK` on `develop`.
+GitHub creates the `X.Y.Z` tag when it publishes the verified draft. After
+the Release run succeeds, `just release` fast-forwards `main` to that same
+commit. The immutable release attestation binds the tag, commit, and assets.
 
 ## Set up publishing
 
-1. Merge the workflow through the regular PR process and wait for Test & Build on
-   `main`. Once `CI OK` is available on both branch PRs, require it on `main` and
-   `develop` from GitHub Actions. Keep the existing review and signature rules.
+1. Keep `release.yml` on the default branch so GitHub can dispatch it on
+   `develop`. Require `CI OK` from GitHub Actions on `main`. The operator needs
+   permission to fast-forward `main` with signed commits.
 2. Disable any still-active legacy Deploy and PackageCloud workflows. Set default
    workflow permissions to read-only. Enable immutable releases and protect
    stable version tags from updates and deletion. Allow the release job to create
    tags.
-3. Create a GitHub environment named `release`, restricted to `main`. Add
+3. Create a GitHub environment named `release`, restricted to `develop`. Add
    `PACKAGECLOUD_TOKEN` for uploads to `nbari/ssh-vault` and `COMMITTER_TOKEN` for
    the Homebrew core formula PR.
 4. On crates.io, configure the existing `ssh-vault` crate to trust
    `ssh-vault/ssh-vault`, workflow `release.yml`, environment `release`. Retire
    the old `CRATES_TOKEN` after the first successful Trusted Publishing run.
-5. Run `just release-check` on `main`, then set `RELEASE_ENABLED` to `true` in
-   the `release` environment.
+5. Set `RELEASE_ENABLED` to `true` in the `release` environment once publishing
+   is configured.
 
 ## Prepare and publish
 
-Install `just` and Cargo Edit, and authenticate `gh` as a maintainer. The live
-recipe uses the maintainer's access to check that release immutability is enabled.
+Install Bash, Git, Just, jq, and Cargo Edit. Authenticate `gh` as a repository
+maintainer and set `origin` to `ssh-vault/ssh-vault` on GitHub.com.
 
 1. Use `just bump` for a patch, `just bump-minor` for a minor, or
    `just bump-major` for a major release. Each recipe updates `Cargo.toml` and
    `Cargo.lock`, runs `cargo test --locked`, and signs a commit containing just
-   those files. Review the commit, promote it through `develop` to `main`, and
-   wait for `CI OK` on the resulting `main` commit.
-2. Run `just release-check`. It runs the audit and prepares all ten release files,
-   including the checksum file. It works on an already released version and runs
-   with read-only repository permissions.
-3. Run `just release` on a new version. The recipe follows the specific workflow
-   run returned by GitHub. If `main` advances between reading its SHA and dispatch,
-   the workflow rejects the mismatch.
+   those files. Make the bump on `sandbox` and wait for `CI OK`.
+2. Fast-forward `develop` to that commit and wait for `CI OK` on `develop`.
+3. Run `just release` when ready to publish. It captures the remote `develop` SHA,
+   follows the exact release run, and rechecks `CI OK` before pushing that SHA
+   to `main`. The push must be a fast-forward.
+
+For an optional rehearsal, run `just release-check`. It audits and assembles
+the ten release files on the tested `develop` commit with publishing disabled.
+The rehearsal works on an already released version.
 
 The release builds four archives for Linux x86-64 and ARM64 (musl), Intel macOS,
 and x64 Windows. It also creates native DEB/RPM packages for Linux x86-64 and ARM64
@@ -65,6 +65,10 @@ Before publication, source fixes go through a fresh reviewed commit. If a stale
 draft remains, inspect it and remove that unpublished draft before dispatching a
 new run. After publication, ship source fixes in the next version.
 
+If the release succeeded and the promotion was interrupted, verify the published
+tag points to the released SHA and that `CI OK` passed on `develop`. Finish with
+`git push --no-follow-tags origin <released-sha>:refs/heads/main`.
+
 ## Verify a download
 
 Download the asset and `SHA256SUMS`, then run:
@@ -74,7 +78,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 gh release verify <version> --repo ssh-vault/ssh-vault
 gh attestation verify <asset> --repo ssh-vault/ssh-vault \
   --signer-workflow ssh-vault/ssh-vault/.github/workflows/release.yml \
-  --source-ref refs/heads/main --source-digest <commit-sha>
+  --source-ref refs/heads/develop --source-digest <commit-sha>
 ```
 
 Use the commit SHA and Rust version in the release notes.

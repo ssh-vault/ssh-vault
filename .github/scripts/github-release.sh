@@ -25,6 +25,7 @@ existing=$(find_release)
 if [[ "$existing" != null ]] && jq -e '.draft | not' <<< "$existing" >/dev/null; then
   echo "Verifying the published release for the retry"
 else
+  require_main_ancestor
   require_new_version
   if [[ "$existing" != null ]]; then
     jq -e --arg sha "$GITHUB_SHA" --arg marker "$marker" \
@@ -48,7 +49,7 @@ else
   {
     printf "\nBuilt from \`%s\` with Rust %s.\n\n" "$GITHUB_SHA" "$RUSTUP_TOOLCHAIN"
     printf "Verify a download with \`sha256sum --check --ignore-missing SHA256SUMS\`.\n\n"
-    printf "Verify provenance with \`gh attestation verify <file> --repo %s --signer-workflow %s/.github/workflows/release.yml --source-ref refs/heads/main --source-digest %s\`.\n" \
+    printf "Verify provenance with \`gh attestation verify <file> --repo %s --signer-workflow %s/.github/workflows/release.yml --source-ref refs/heads/develop --source-digest %s\`.\n" \
       "$GITHUB_REPOSITORY" "$GITHUB_REPOSITORY" "$GITHUB_SHA"
   } >> "$notes"
 
