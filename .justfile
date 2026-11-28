@@ -13,6 +13,20 @@ coverage:
   firefox target/coverage/html/index.html
   rm -rf *.profraw
 
+# Build and smoke-test the native Linux container with Docker or Podman.
+image:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  case "$(uname -s):$(uname -m)" in
+    Linux:x86_64) arch=amd64; target=x86_64-unknown-linux-musl ;;
+    Linux:aarch64) arch=arm64; target=aarch64-unknown-linux-musl ;;
+    *) echo 'Use a Linux amd64 or arm64 host.' >&2; exit 1 ;;
+  esac
+  cargo build --release --locked --target "$target"
+  version=$(cargo metadata --locked --no-deps --format-version 1 | jq -er '.packages[] | select(.name == "ssh-vault").version')
+  bash .github/container/build-native.sh "$arch" "target/$target/release/ssh-vault" localhost/ssh-vault:local
+  bash .github/container/smoke-test.sh "$arch" localhost/ssh-vault:local "$version"
+
 # Bump the version, run tests, and commit the release bump.
 bump: (_bump "patch")
 

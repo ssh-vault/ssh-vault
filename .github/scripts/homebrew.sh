@@ -26,7 +26,7 @@ if [[ "$current" == "$VERSION" ]]; then
   fail "Homebrew already has $VERSION with a different source URL or checksum"
 fi
 
-args=(bump-formula-pr ssh-vault "--url=$url" "--sha256=$digest" "--message=Update ssh-vault to $VERSION." --no-browse)
+args=(bump-formula-pr homebrew/core/ssh-vault "--url=$url" "--sha256=$digest" "--message=Update ssh-vault to $VERSION." --no-browse)
 if [[ "$mode" == check ]]; then
   args+=(--write-only --no-audit)
 else
@@ -49,4 +49,5 @@ else
 fi
 
 brew update
+brew tap --force homebrew/core
 brew "${args[@]}"

@@ -79,6 +79,15 @@ jobs:
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
+      - name: Build and smoke-test the Linux container
+        if: runner.os == 'Linux'
+        env:
+          ARCH: ${{ matrix.deb_arch }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          bash .github/container/build-native.sh "$ARCH" "target/$TARGET/release/ssh-vault" "ssh-vault:ci"
+          bash .github/container/smoke-test.sh "$ARCH" "ssh-vault:ci" "$VERSION"
+
       - name: Build and verify native Linux packages
         if: runner.os == 'Linux'
         shell: bash

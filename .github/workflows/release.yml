@@ -151,6 +151,49 @@ jobs:
           RELEASE_ENABLED: ${{ vars.RELEASE_ENABLED }}
         run: bash .github/scripts/github-release.sh
 
+  container:
+    name: Publish the multi-architecture container
+    needs: [guard, github-release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.guard.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: verified-release
+          path: dist
+      - name: Log in to GitHub Container Registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Stage by digest and verify the image binaries
+        id: stage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/container/release.sh stage
+      - name: Attest the OCI index
+        if: steps.stage.outputs.digest != ''
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-name: ${{ steps.stage.outputs.image }}
+          subject-digest: ${{ steps.stage.outputs.digest }}
+          push-to-registry: true
+      - name: Publish or verify the exact-version tag
+        if: steps.stage.outputs.digest != ''
+        env:
+          DIGEST: ${{ steps.stage.outputs.digest }}
+        run: bash .github/container/release.sh publish
+
   crates-io:
     name: Publish to crates.io
     needs: [guard, github-release]
