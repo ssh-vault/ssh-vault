@@ -188,6 +188,7 @@ jobs:
           subject-name: ${{ steps.stage.outputs.image }}
           subject-digest: ${{ steps.stage.outputs.digest }}
           push-to-registry: true
+          create-storage-record: false
       - name: Publish or verify the exact-version tag
         if: steps.stage.outputs.digest != ''
         env:
