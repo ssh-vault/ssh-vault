@@ -13,7 +13,7 @@ coverage:
   firefox target/coverage/html/index.html
   rm -rf *.profraw
 
-# Bump the version for a release PR using Cargo Edit.
+# Bump the version, run tests, and commit the release bump.
 bump: (_bump "patch")
 
 bump-minor: (_bump "minor")
@@ -21,7 +21,17 @@ bump-minor: (_bump "minor")
 bump-major: (_bump "major")
 
 _bump kind:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  if ! git diff --quiet -- Cargo.toml Cargo.lock || ! git diff --cached --quiet -- Cargo.toml Cargo.lock; then
+    echo 'Cargo.toml or Cargo.lock already has changes. Review and finish that version update first.' >&2
+    exit 1
+  fi
   cargo set-version --offline --package ssh-vault --bump {{quote(kind)}}
+  cargo test --locked
+  package_id=$(cargo pkgid --locked --offline --package ssh-vault)
+  version=${package_id##*[#@]}
+  git commit -S --only -m "Bump version to $version" -- Cargo.toml Cargo.lock
 
 # Build and check the exact main commit, including all release files.
 release-check: (_release "false")

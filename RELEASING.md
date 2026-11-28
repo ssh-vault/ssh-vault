@@ -30,9 +30,10 @@ Install `just` and Cargo Edit, and authenticate `gh` as a maintainer. The live
 recipe uses the maintainer's access to check that release immutability is enabled.
 
 1. Use `just bump` for a patch, `just bump-minor` for a minor, or
-   `just bump-major` for a major release. Review and commit the manifest and
-   lockfile with a signed commit such as `Bump version to 1.3.10`. Merge through
-   the regular PR process and wait for `CI OK` on the resulting `main` commit.
+   `just bump-major` for a major release. Each recipe updates `Cargo.toml` and
+   `Cargo.lock`, runs `cargo test --locked`, and signs a commit containing just
+   those files. Review the commit, promote it through `develop` to `main`, and
+   wait for `CI OK` on the resulting `main` commit.
 2. Run `just release-check`. It runs the audit and prepares all ten release files,
    including the checksum file. It works on an already released version and runs
    with read-only repository permissions.
@@ -48,6 +49,9 @@ tag supplies the source tarball for Homebrew. The Homebrew check workflow exerci
 the formula update in write-only mode against a published tag.
 
 ## Recover a failed run
+
+If a bump stops at testing or signing, review the pending Cargo files. Fix the
+issue, rerun `cargo test --locked`, then sign the commit for the pending version.
 
 Read the failing job and use **Re-run failed jobs** on the same run for transient
 failures. The release job can rebuild a draft owned by that run, or verify an
