@@ -68,7 +68,9 @@ jobs:
           cargo build --release --locked --target "$TARGET"
           binary="ssh-vault${EXTENSION}"
           executable="target/${TARGET}/release/${binary}"
-          test "$("$executable" --version | tr -d '\r')" = "ssh-vault ${version}"
+          test "$("$executable" -V | tr -d '\r')" = "ssh-vault ${version}"
+          commit_date=$(git log -1 --date=short --format=%cd HEAD)
+          test "$("$executable" --version | tr -d '\r')" = "ssh-vault ${version} (${GITHUB_SHA:0:9} ${commit_date})"
           directory="ssh-vault-${version}-${TARGET}"
           mkdir -p dist "$directory"
           cp "$executable" "$directory/"

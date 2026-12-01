@@ -2,7 +2,7 @@
 set -euo pipefail
 
 cargo build --release --locked
-test "$(target/release/ssh-vault --version)" = "ssh-vault ${VERSION}"
+test "$(target/release/ssh-vault -V)" = "ssh-vault ${VERSION}"
 cargo deb --no-build
 cargo generate-rpm --arch "$RPM_ARCH"
 
