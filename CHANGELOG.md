@@ -5,6 +5,7 @@
 * improve offline key caching: public keys refresh after 30 days or with `--refresh`, while `-u new` remains uncached
 * cache private keys retrieved by URL for repeated offline views and reject invalid key responses before caching
 * show the commit and date with `--version` when build metadata is available; keep `-V` short
+* refresh dependencies
 * thanks for the review @tcp-raw
 
 ## 1.3.9

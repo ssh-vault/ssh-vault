@@ -60,7 +60,7 @@ rsa = "0.10.0"
 secrecy = "0.10.3"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-sha2 = "0.11.2"
+sha2 = "0.11.3"
 shell-words = "1.1.1"
 ssh-key = { version = "0.7.0-rc.12", features = ["ed25519", "rsa", "encryption"] }
 tempfile = "3.27"
@@ -71,7 +71,7 @@ zeroize = "1.9.2"
 [dev-dependencies]
 hex-literal = "1.1.0"
 rcgen = "0.14.10"
-rustls = "0.23.45"
+rustls = "0.23.46"
 temp-env = "0.3.6"
 
 [package.metadata.generate-rpm]
