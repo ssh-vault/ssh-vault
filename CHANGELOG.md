@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0
+* remote key URLs now require HTTPS; HTTP URLs no longer work
+* improve offline key caching: public keys refresh after 30 days or with `--refresh`, while `-u new` remains uncached
+* cache private keys retrieved by URL for repeated offline views and reject invalid key responses before caching
+* show the commit and date with `--version` when build metadata is available; keep `-V` short
+* thanks for the review @tcp-raw
+
 ## 1.3.9
 * upgrade `ssh-key` to 0.7.0-rc.11 and `rsa` to 0.10.0-rc.19, refreshing `crypto-bigint` to 0.7.8 to fix `RUSTSEC-2026-0387`
 * adapt RSA key conversion and OAEP calls to the new APIs; use `rand 0.10` for RSA encryption randomness

@@ -1,6 +1,9 @@
 use crate::{cache, config, tools, vault::fingerprint};
 use anyhow::{Result, anyhow};
-use reqwest::header::HeaderMap;
+use reqwest::{
+    blocking::ClientBuilder,
+    header::{CACHE_CONTROL, HeaderMap, HeaderValue},
+};
 use rsa::PublicKey as RsaPublicKey;
 use ssh_key::{HashAlg, PublicKey};
 use std::collections::HashMap;
@@ -15,67 +18,192 @@ const SSHKEYS_ONLINE: &str = "https://ssh-keys.online/new";
 ///
 /// Returns an error if the URL is invalid or the request fails.
 pub fn get_keys(user: &str) -> Result<String> {
-    let mut cache = true;
+    get_keys_with_refresh(user, false)
+}
 
-    let url = if user.starts_with("http://") || user.starts_with("https://") {
-        Url::parse(user)?
+/// Fetch public keys, using the existing cache unless `refresh` is requested.
+/// `new` always fetches and is never cached.
+///
+/// # Errors
+///
+/// Returns an error if the URL is invalid, a required request fails, or a new
+/// response cannot be cached.
+pub(crate) fn get_keys_with_refresh(user: &str, refresh: bool) -> Result<String> {
+    get_keys_with_request(user, refresh, |url| request(url, false))
+}
+
+fn get_keys_with_request(
+    user: &str,
+    refresh: bool,
+    fetch: impl FnOnce(&str) -> Result<String>,
+) -> Result<String> {
+    let url = if Url::parse(user).is_ok() || user.contains("://") {
+        user.to_owned()
     } else if user == "new" {
-        cache = false;
-
         // get the config from ~/.config/ssh-vault/config.yml
         let config = config::get()?;
 
-        Url::parse(
-            &config
-                .get_string("sshkeys_online")
-                .unwrap_or_else(|_| String::from(SSHKEYS_ONLINE)),
-        )?
+        config
+            .get_string("sshkeys_online")
+            .unwrap_or_else(|_| String::from(SSHKEYS_ONLINE))
     } else {
-        Url::parse(&format!("{GITHUB_BASE_URL}/{user}.keys"))?
+        format!("{GITHUB_BASE_URL}/{user}.keys")
     };
 
-    request(url.as_str(), cache)
+    request_with_policy(&url, user != "new", refresh, fetch, validate_public_key)
 }
 
-/// Perform a GET request and optionally cache the response.
+/// Fetch a remote key over HTTPS, using the existing cache when requested.
+/// Expired entries are refreshed and used as an offline fallback if that
+/// automatic refresh fails.
 ///
 /// # Errors
 ///
 /// Returns an error if the URL is invalid, the request fails, or the response
 /// cannot be read.
 pub fn request(url: &str, cache: bool) -> Result<String> {
-    let url = Url::parse(url)?;
+    request_with_policy(
+        url,
+        cache,
+        false,
+        |url| request_with_builder(url, client_builder()?),
+        |_| Ok(()),
+    )
+}
 
-    let cache_key = format!("{:x}", md5::compute(url.as_str().as_bytes()));
+/// Fetch a private key once and keep the cached copy for later views, even if
+/// its retrieval URL expires. Vault fingerprint checks still bind it to the
+/// intended recipient before plaintext is released.
+///
+/// # Errors
+///
+/// Returns an error if the URL is invalid, the uncached request fails, or the
+/// response cannot be cached.
+pub(crate) fn request_private_key(url: &str) -> Result<String> {
+    request_private_key_with_fetch(url, |url| request(url, false))
+}
 
-    // load from cache
-    if let Ok(key) = cache::get(&cache_key) {
-        Ok(key)
-    } else {
-        // get the headers
-        let headers: HeaderMap = get_headers()?;
-
-        // Create a client
-        let client = reqwest::blocking::Client::builder()
-            .user_agent("ssh-vault")
-            .default_headers(headers)
-            .build()?;
-
-        // Make a GET request
-        let res = client.get(url).send()?;
-
-        if res.status().is_success() {
-            // Read the response body
-            let body = res.text()?;
-
-            if cache {
-                cache::put(&cache_key, &body)?;
-            }
-            Ok(body)
-        } else {
-            Err(anyhow!("Request failed with status: {}", res.status()))
-        }
+fn request_private_key_with_fetch(
+    url: &str,
+    fetch: impl FnOnce(&str) -> Result<String>,
+) -> Result<String> {
+    let url = validate_url(url)?;
+    let cache_key = cache_key(&url);
+    if let Ok(key) = cache::get_stale(&cache_key)
+        && validate_private_key(&key).is_ok()
+    {
+        return Ok(key);
     }
+
+    let key = fetch(url.as_str())?;
+    validate_private_key(&key)?;
+    cache::put(&cache_key, &key)?;
+    Ok(key)
+}
+
+fn validate_private_key(key: &str) -> Result<()> {
+    ssh_key::PrivateKey::from_openssh(key.trim())
+        .map(|_| ())
+        .map_err(|_| anyhow!("Invalid remote private key response"))
+}
+
+fn validate_public_key(keys: &str) -> Result<()> {
+    let keys = tools::filter_fetched_keys(keys)
+        .map_err(|_| anyhow!("Invalid remote public key response"))?;
+    if keys
+        .lines()
+        .any(|line| PublicKey::from_openssh(line).is_ok())
+    {
+        Ok(())
+    } else {
+        Err(anyhow!("Invalid remote public key response"))
+    }
+}
+
+fn request_with_policy(
+    url: &str,
+    use_cache: bool,
+    refresh: bool,
+    fetch: impl FnOnce(&str) -> Result<String>,
+    validate: impl Fn(&str) -> Result<()>,
+) -> Result<String> {
+    let url = validate_url(url)?;
+    if !use_cache {
+        let response = fetch(url.as_str())?;
+        validate(&response)?;
+        return Ok(response);
+    }
+
+    let cache_key = cache_key(&url);
+    if !refresh
+        && let Ok(key) = cache::get(&cache_key)
+        && validate(&key).is_ok()
+    {
+        return Ok(key);
+    }
+
+    match fetch(url.as_str()).and_then(|key| {
+        validate(&key)?;
+        Ok(key)
+    }) {
+        Ok(key) => {
+            cache::put(&cache_key, &key)?;
+            Ok(key)
+        }
+        Err(error) if !refresh => cache::get_stale(&cache_key)
+            .and_then(|key| {
+                validate(&key)?;
+                Ok(key)
+            })
+            .or(Err(error)),
+        Err(error) => Err(error),
+    }
+}
+
+fn validate_url(url: &str) -> Result<Url> {
+    let url = Url::parse(url).map_err(|_| anyhow!("Invalid remote key URL"))?;
+    if url.scheme() != "https" {
+        return Err(anyhow!("Remote key URLs must use HTTPS"));
+    }
+    Ok(url)
+}
+
+fn cache_key(url: &Url) -> String {
+    // Hash the normalized URL, not the SSH fingerprint, so old cache files
+    // remain findable from the same retrieval link. No estabas tan pendejo :D
+    format!("{:x}", md5::compute(url.as_str().as_bytes()))
+}
+
+fn client_builder() -> Result<ClientBuilder> {
+    let headers = get_headers()?;
+    Ok(reqwest::blocking::Client::builder()
+        .user_agent("ssh-vault")
+        .default_headers(headers)
+        .https_only(true)
+        .referer(false))
+}
+
+fn request_with_builder(url: &str, builder: ClientBuilder) -> Result<String> {
+    let url = validate_url(url)?;
+
+    let client = builder
+        .build()
+        .map_err(|_| anyhow!("Could not prepare remote key request"))?;
+
+    let res = client
+        .get(url)
+        .send()
+        .map_err(|_| anyhow!("Remote key request failed"))?;
+
+    if !res.status().is_success() {
+        return Err(anyhow!(
+            "Remote key request failed with status: {}",
+            res.status()
+        ));
+    }
+
+    res.text()
+        .map_err(|_| anyhow!("Could not read remote key response"))
 }
 
 // Get the HTTP headers from the config
@@ -91,10 +219,17 @@ fn get_headers() -> Result<HeaderMap> {
         }
     }
 
-    let headers: HeaderMap = (&config_headers).try_into().unwrap_or_default();
+    let mut headers: HeaderMap = (&config_headers).try_into().unwrap_or_default();
+    headers.insert(
+        CACHE_CONTROL,
+        HeaderValue::from_static("no-cache, no-store"),
+    );
 
     Ok(headers)
 }
+
+#[cfg(test)]
+mod network_tests;
 
 /// Get the user key from fetched keys by index or fingerprint.
 ///
@@ -347,6 +482,6 @@ Fin
     #[test]
     fn test_get_headers() {
         let headers = get_headers().unwrap();
-        assert!(headers.is_empty());
+        assert_eq!(headers.get(CACHE_CONTROL).unwrap(), "no-cache, no-store");
     }
 }

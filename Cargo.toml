@@ -1,6 +1,6 @@
 [package]
 name = "ssh-vault"
-version = "1.3.12"
+version = "1.4.0"
 authors = ["Nicolas Embriz <nbari@tequila.io>"]
 description = "encrypt/decrypt using ssh keys"
 documentation = "https://ssh-vault.com/"
@@ -70,6 +70,8 @@ zeroize = "1.9.2"
 
 [dev-dependencies]
 hex-literal = "1.1.0"
+rcgen = "0.14.10"
+rustls = "0.23.45"
 temp-env = "0.3.6"
 
 [package.metadata.generate-rpm]

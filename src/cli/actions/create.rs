@@ -20,6 +20,15 @@ pub struct JsonVault {
 /// Returns an error if arguments are invalid, the editor fails, I/O fails, or
 /// encryption cannot be completed.
 pub fn handle(action: Action) -> Result<()> {
+    handle_with_refresh(action, false)
+}
+
+/// Handle a create action, optionally refreshing remote public keys.
+///
+/// # Errors
+///
+/// Returns an error if arguments are invalid, I/O fails, or encryption fails.
+pub fn handle_with_refresh(action: Action, refresh: bool) -> Result<()> {
     match action {
         Action::Create {
             fingerprint,
@@ -41,7 +50,7 @@ pub fn handle(action: Action) -> Result<()> {
                 let int_key: Option<u32> = key.as_ref().and_then(|s| s.parse::<u32>().ok());
 
                 // get keys from GitHub or remote server
-                let keys = remote::get_keys(&user)?;
+                let keys = remote::get_keys_with_refresh(&user, refresh)?;
 
                 // search key using -k or -f options
                 let ssh_key = remote::get_user_key(&keys, int_key, &fingerprint)?;

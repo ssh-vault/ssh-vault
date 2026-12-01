@@ -16,7 +16,7 @@ Edit a secret:
             Arg::new("key")
                 .short('k')
                 .long("key")
-                .help("Path to the private ssh key to use for decyrpting"),
+                .help("Private SSH key path or HTTPS URL (cached for offline edits)"),
         )
         .arg(
             Arg::new("passphrase")

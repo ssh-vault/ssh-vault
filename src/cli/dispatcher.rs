@@ -58,6 +58,14 @@ pub fn dispatch(matches: &clap::ArgMatches) -> Result<Action> {
     }
 }
 
+pub(crate) fn dispatch_with_refresh(matches: &clap::ArgMatches) -> Result<(Action, bool)> {
+    let refresh = match matches.subcommand() {
+        Some(("create" | "fingerprint", sub_matches)) => sub_matches.get_flag("refresh"),
+        _ => false,
+    };
+    Ok((dispatch(matches)?, refresh))
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -142,6 +150,22 @@ mod tests {
     }
 
     #[test]
+    fn test_dispatch_fingerprint_refresh_requires_user() {
+        let cmd = Command::new("test").subcommand(fingerprint::subcommand_fingerprint());
+        assert!(
+            cmd.clone()
+                .try_get_matches_from(["test", "fingerprint", "--refresh"])
+                .is_err()
+        );
+        let matches = cmd
+            .try_get_matches_from(["test", "fingerprint", "--user", "nico", "--refresh"])
+            .unwrap();
+        let (action, refresh) = dispatch_with_refresh(&matches).unwrap();
+        assert!(refresh);
+        assert!(matches!(action, Action::Fingerprint { .. }));
+    }
+
+    #[test]
     fn test_dispatch_create_default() {
         let cmd = Command::new("test").subcommand(create::subcommand_create());
         let matches = cmd.try_get_matches_from(vec!["test", "create"]);
@@ -193,6 +217,22 @@ mod tests {
             }
             _ => unreachable!("Wrong action"),
         }
+    }
+
+    #[test]
+    fn test_dispatch_create_refresh_requires_user() {
+        let cmd = Command::new("test").subcommand(create::subcommand_create());
+        assert!(
+            cmd.clone()
+                .try_get_matches_from(["test", "create", "--refresh"])
+                .is_err()
+        );
+        let matches = cmd
+            .try_get_matches_from(["test", "create", "--user", "nico", "--refresh"])
+            .unwrap();
+        let (action, refresh) = dispatch_with_refresh(&matches).unwrap();
+        assert!(refresh);
+        assert!(matches!(action, Action::Create { .. }));
     }
 
     #[test]

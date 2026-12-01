@@ -61,6 +61,26 @@ Share a secret:
 $ echo "secret" | ssh-vault create -u new
 ```
 
+Remote public and private key URLs must use HTTPS. Public keys fetched with
+`-u` are cached under `~/.ssh/vault/keys/` for offline use. Entries younger than
+30 days are used without a request. Older entries trigger an HTTPS refresh; if
+that request fails, the existing key is used. Use `--refresh` with `create -u`
+or `fingerprint -u` to force an HTTPS request and replace the cached public key.
+If a forced refresh fails, the command fails rather than using a cached key.
+The dynamic `-u new` endpoint is always fetched and never cached.
+
+Private keys fetched with `view -k <HTTPS URL>` or `edit -k <HTTPS URL>` are
+cached for repeated use, including after the retrieval URL expires. These
+cache files contain private key material; protect them and remove them manually
+when no longer needed. On Unix, ssh-vault uses owner-only permissions (`0600`
+for files and `0700` for its cache directories). A cached public key can be
+outdated after its owner rotates or revokes a key, so use `--refresh` before
+encrypting when the current recipient key matters.
+
+Actual HTTPS requests send `Cache-Control: no-cache, no-store` to ask compliant
+intermediaries to revalidate and avoid storage. An intermediary that ignores
+this directive may still serve stale content.
+
 
 ## Installation
 

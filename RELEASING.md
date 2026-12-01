@@ -114,10 +114,13 @@ Set `CA_BUNDLE` if your distribution stores its CA bundle outside
 
 The scratch image contains the CLI and a CA bundle for HTTPS key lookups. It
 runs as UID and GID `65532`, with `HOME=/home/ssh-vault`. Local key operations
-can use read-only input mounts. Remote lookups that cache keys need a writable
-volume at `$HOME`. Use dedicated storage with restricted permissions for private
-keys, cached keys, or plaintext output. The image has no time-zone database,
-shell, or editor. Use `create -i <file>` for noninteractive encryption. For
+can use read-only input mounts. Remote key URLs require HTTPS. Public keys are
+cached for offline use and refreshed after 30 days when reachable; `--refresh`
+forces a fresh public-key request. Remote private keys are cached for repeated
+views after retrieval links expire. Remote lookups need a writable volume at
+`$HOME` for caching. Use dedicated storage with restricted permissions for
+cached keys or plaintext output. The image has no time-zone database, shell,
+or editor. Use `create -i <file>` for
 decryption, use `view -o <writable-path>` to keep plaintext out of Job logs.
 
 ### Kubernetes Job

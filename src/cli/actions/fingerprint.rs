@@ -8,6 +8,15 @@ use anyhow::Result;
 ///
 /// Returns an error if local or remote key lookup fails.
 pub fn handle(action: Action) -> Result<()> {
+    handle_with_refresh(action, false)
+}
+
+/// Handle a fingerprint action, optionally refreshing remote public keys.
+///
+/// # Errors
+///
+/// Returns an error if local or remote key lookup fails.
+pub fn handle_with_refresh(action: Action, refresh: bool) -> Result<()> {
     match action {
         Action::Fingerprint { key, user } => match (key, user) {
             (Some(key), None) => {
@@ -15,7 +24,7 @@ pub fn handle(action: Action) -> Result<()> {
                 println!("{fingerprint}");
             }
             (None, Some(user)) => {
-                let keys = remote::get_keys(&user)?;
+                let keys = remote::get_keys_with_refresh(&user, refresh)?;
                 let fingerprints = fingerprint::get_remote_fingerprints(&keys, None)?;
 
                 let max_key_length = fingerprints
@@ -30,7 +39,7 @@ pub fn handle(action: Action) -> Result<()> {
             }
             (Some(key), Some(user)) => {
                 let key_number: Result<u32, _> = key.parse();
-                let keys = remote::get_keys(&user)?;
+                let keys = remote::get_keys_with_refresh(&user, refresh)?;
 
                 match key_number {
                     Ok(key) => {

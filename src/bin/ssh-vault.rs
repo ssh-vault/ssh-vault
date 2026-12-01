@@ -1,19 +1,19 @@
 use anyhow::Result;
-use ssh_vault::cli::{actions, actions::Action, start};
+use ssh_vault::cli::{actions, actions::Action, start_with_refresh};
 use std::process;
 
 // Main function
 fn main() -> Result<()> {
     // Start the program
-    let action = start()?;
+    let (action, refresh) = start_with_refresh()?;
 
     // Handle the action
     match action {
         Action::Fingerprint { .. } => {
-            actions::fingerprint::handle(action)?;
+            actions::fingerprint::handle_with_refresh(action, refresh)?;
         }
         Action::Create { .. } => {
-            actions::create::handle(action)?;
+            actions::create::handle_with_refresh(action, refresh)?;
         }
         Action::View { .. } => {
             actions::view::handle(action)?;

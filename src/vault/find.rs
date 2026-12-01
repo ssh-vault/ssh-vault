@@ -68,8 +68,8 @@ pub fn public_key(key: Option<String>) -> Result<PublicKey> {
 /// unsupported format.
 pub fn private_key(key: Option<String>, ssh_type: &SshKeyType) -> Result<PrivateKey> {
     let private_key = if let Some(key) = key {
-        if key.starts_with("http://") || key.starts_with("https://") {
-            remote::request(&key, true)?
+        if is_remote_key_url(&key) {
+            remote::request_private_key(&key)?
         } else {
             let mut buffer = String::new();
             File::open(&key)?.read_to_string(&mut buffer)?;
@@ -105,6 +105,22 @@ pub fn private_key(key: Option<String>, ssh_type: &SshKeyType) -> Result<Private
     // read openssh key and return it as a PrivateKey
     PrivateKey::from_openssh(private_key)
         .context("Ensure you are passing a valid openssh private key")
+}
+
+fn is_remote_key_url(key: &str) -> bool {
+    if key.starts_with("http://") || key.starts_with("https://") {
+        return true;
+    }
+    if Path::new(key).exists() {
+        return false;
+    }
+
+    key.split_once("://").is_some_and(|(scheme, _)| {
+        scheme.len() > 1
+            && scheme
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+    })
 }
 
 #[cfg(test)]
@@ -156,5 +172,14 @@ mod tests {
     fn test_private_key() {
         assert!(private_key(Some("test_data/id_rsa".to_string()), &SshKeyType::Rsa).is_ok());
         assert!(private_key(Some("test_data/ed25519".to_string()), &SshKeyType::Ed25519).is_ok());
+    }
+
+    #[test]
+    fn test_remote_key_url_detection() {
+        assert!(is_remote_key_url("https://example.com/key"));
+        assert!(is_remote_key_url("http://example.com/key"));
+        assert!(is_remote_key_url("ftp://example.com/key"));
+        assert!(!is_remote_key_url("C://Users/me/.ssh/id_ed25519"));
+        assert!(!is_remote_key_url("some/path://key"));
     }
 }

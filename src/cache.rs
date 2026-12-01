@@ -34,6 +34,13 @@ pub fn get(key: &str) -> Result<String> {
     }
 }
 
+/// Read a cached key even after its refresh interval has elapsed.
+/// Public lookups use this after an automatic HTTPS refresh fails; private key
+/// lookups use it to preserve access to an existing vault after a URL expires.
+pub(crate) fn get_stale(key: &str) -> Result<String> {
+    Ok(fs::read_to_string(get_cache_path(key)?)?)
+}
+
 /// Save the response to a cache file ~/.ssh/vault/keys/`<key>`
 /// # Errors
 /// Return an error if the cache file can't be created
@@ -43,7 +50,7 @@ pub fn put(key: &str, response: &str) -> Result<()> {
     // Create parent directories if they don't exist. The cache path is
     // predictable (md5 of the URL), so on a shared host a lax-permission
     // directory would let another user read or overwrite cached keys (cache
-    // poisoning) — and `find` may even cache a fetched private key here.
+    // poisoning).
     // Restrict to the owner.
     if let Some(parent_dir) = cache.parent() {
         fs::create_dir_all(parent_dir)?;

@@ -1,4 +1,4 @@
-use clap::{Arg, Command, builder::ValueParser};
+use clap::{Arg, ArgAction, Command, builder::ValueParser};
 
 pub fn validator_user() -> ValueParser {
     ValueParser::from(move |s: &str| -> std::result::Result<String, String> {
@@ -25,8 +25,15 @@ pub fn subcommand_fingerprint() -> Command {
             Arg::new("user")
                 .short('u')
                 .long("user")
-                .help("GitHub username or URL, optional [-k N] where N is the key index")
+                .help("GitHub username or HTTPS URL (cached for offline use); optional [-k N] key index")
                 .value_parser(validator_user()),
+        )
+        .arg(
+            Arg::new("refresh")
+                .long("refresh")
+                .help("Fetch fresh public keys over HTTPS and update the cache")
+                .action(ArgAction::SetTrue)
+                .requires("user"),
         )
 }
 

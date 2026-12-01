@@ -1,4 +1,4 @@
-use clap::{Arg, Command, builder::ValueParser};
+use clap::{Arg, ArgAction, Command, builder::ValueParser};
 use regex::Regex;
 
 const REGEX_MD5_FINGERPRINT: &str = r"^([0-9a-f]{2}:){15}([0-9a-f]{2})$";
@@ -52,11 +52,15 @@ Share a secret with Alice using its second key:
                 .help("Path to public ssh key or index when using option -u")
                 .conflicts_with("fingerprint"),
         )
+        .arg(Arg::new("user").short('u').long("user").help(
+            "GitHub username or HTTPS URL (cached for offline use); optional [-k N] key index",
+        ))
         .arg(
-            Arg::new("user")
-                .short('u')
-                .long("user")
-                .help("GitHub username or URL, optional [-k N] where N is the key index"),
+            Arg::new("refresh")
+                .long("refresh")
+                .help("Fetch a fresh public key over HTTPS and update its cache")
+                .action(ArgAction::SetTrue)
+                .requires("user"),
         )
         .arg(
             Arg::new("json")
