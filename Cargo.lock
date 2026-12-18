@@ -2159,7 +2159,7 @@ dependencies = [
 
 [[package]]
 name = "ssh-vault"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "aes-gcm",
  "anyhow",
