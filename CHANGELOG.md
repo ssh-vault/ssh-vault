@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.1
+* upgrade `ssh-key` to 0.7.0, `rcgen` to 0.14.12, and `rustls` to 0.23.49
+* cargo update to refresh dependencies and fix `RUSTSEC-2026-0649`, `RUSTSEC-2026-0650`, and `RUSTSEC-2026-0659`
+* replace yanked `serde` 1.0.229 and `pin-project-lite` 0.2.18
+* replace the deprecated `rustls` `ServerConfig::builder` in the TLS test server with `builder_with_provider`
+
 ## 1.4.0
 * remote key URLs now require HTTPS; HTTP URLs no longer work
 * improve offline key caching: public keys refresh after 30 days or with `--refresh`, while `-u new` remains uncached

@@ -3,7 +3,9 @@
 use super::*;
 use crate::vault::{SshVault, find, parse};
 use rcgen::generate_simple_self_signed;
-use rustls::{ServerConfig, ServerConnection, StreamOwned, pki_types::PrivatePkcs8KeyDer};
+use rustls::{
+    ServerConfig, ServerConnection, StreamOwned, crypto::aws_lc_rs, pki_types::PrivatePkcs8KeyDer,
+};
 use std::{
     fs,
     io::{Read, Write},
@@ -44,7 +46,8 @@ impl TestServer {
         let certificate = reqwest::Certificate::from_der(generated.cert.der().as_ref())?;
         let key = PrivatePkcs8KeyDer::from(generated.signing_key.serialize_der());
         let tls = Arc::new(
-            ServerConfig::builder()
+            ServerConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
+                .with_safe_default_protocol_versions()?
                 .with_no_client_auth()
                 .with_single_cert(vec![generated.cert.der().clone()], key.into())?,
         );
